@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>薪水記帳本｜花費即時扣除</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-16">
+
+  <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="wallet" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-bold text-slate-900 truncate">薪水記帳本</h1>
+          <p class="text-xs text-slate-500 truncate">花一筆、扣一筆，掌握真實餘額</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <input
+          type="month"
+          id="monthPicker"
+          aria-label="選擇月份"
+          class="text-sm font-medium bg-slate-100 hover:bg-slate-200/70 text-slate-800 rounded-xl px-3 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[40px]"
+        />
+        <button
+          id="openToolsBtn"
+          type="button"
+          aria-label="資料管理與匯出"
+          class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 text-slate-700 border border-slate-200 transition min-h-[40px] min-w-[40px] flex items-center justify-center"
+          title="匯出與資料管理"
+        >
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-4xl mx-auto px-4 pt-5 space-y-5">
+
+    <!-- Demo Banner (hidden once user clears or edits) -->
+    <div id="demoBanner" class="hidden bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 text-xs sm:text-sm text-amber-900">
+        <i data-lucide="sparkles" class="w-4 h-4 text-amber-600 shrink-0"></i>
+        <span>目前已載入範例薪水與消費，可隨時清空並輸入你的真實薪水。</span>
+      </div>
+      <button
+        id="clearDemoBtn"
+        type="button"
+        class="shrink-0 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg transition min-h-[34px]"
+      >
+        清空範例
+      </button>
+    </div>
+
+    <!-- Hero Salary Balance Card -->
+    <section class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white rounded-3xl p-5 sm:p-6 shadow-lg relative overflow-hidden">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 bg-white/10 px-2.5 py-1 rounded-full">
+            <span id="balanceStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="balanceStatusText">本月薪水剩餘可用</span>
+          </span>
+          <div id="remainingAmount" class="mt-2.5 text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums">
+            NT$ 0
+          </div>
+        </div>
+
+        <button
+          id="editSalaryBtn"
+          type="button"
+          class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold bg-white/15 hover:bg-white/25 text-white px-3.5 py-2 rounded-xl transition min-h-[40px] shrink-0"
+        >
+          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+          <span>設定薪水</span>
+        </button>
+      </div>
+
+      <!-- Progress Bar -->
+      <div class="mt-5">
+        <div class="flex items-center justify-between text-xs text-slate-300 mb-1.5">
+          <span>已使用 <strong id="usedPercent" class="text-white tabular-nums">0%</strong></span>
+          <span id="dailyAllowanceText" class="tabular-nums text-slate-300">每日可用 NT$ 0</span>
+        </div>
+        <div class="w-full h-3 bg-white/10 rounded-full overflow-hidden">
+          <div id="salaryProgressBar" class="h-full bg-emerald-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Summary Row -->
+      <div class="mt-5 pt-4 border-t border-white/10 grid grid-cols-3 gap-2 text-center sm:text-left">
+        <div>
+          <div class="text-[11px] text-slate-400">本月薪水</div>
+          <div id="salaryTotalDisplay" class="text-sm sm:text-base font-bold tabular-nums mt-0.5">NT$ 0</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400">累計花費</div>
+          <div id="spentTotalDisplay" class="text-sm sm:text-base font-bold text-rose-300 tabular-nums mt-0.5">NT$ 0</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400">消費筆數</div>
+          <div id="txCountDisplay" class="text-sm sm:text-base font-bold tabular-nums mt-0.5">0 筆</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Desktop 2-Column / Mobile Stacked Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left Column: Quick Expense Form -->
+      <section class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="plus-circle" class="w-5 h-5 text-emerald-600"></i>
+            <span>記一筆花費</span>
+          </h2>
+          <span class="text-xs text-slate-400">即時從薪水扣除</span>
+        </div>
+
+        <form id="expenseForm" class="space-y-4">
+          <!-- Amount -->
+          <div>
+            <label for="expenseAmount" class="block text-xs font-semibold text-slate-600 mb-1.5">金額 (NT$)</label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-lg">$</span>
+              <input
+                type="number"
+                id="expenseAmount"
+                inputmode="decimal"
+                min="1"
+                step="1"
+                required
+                placeholder="輸入花費金額"
+                class="w-full pl-8 pr-4 py-3 text-xl font-bold tabular-nums bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[48px]"
+              />
+            </div>
+            <!-- Quick Add Chips -->
+            <div class="flex items-center gap-1.5 mt-2 flex-wrap">
+              <button type="button" data-quick-amt="50" class="quick-amt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">+50</button>
+              <button type="button" data-quick-amt="100" class="quick-amt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">+100</button>
+              <button type="button" data-quick-amt="300" class="quick-amt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">+300</button>
+              <button type="button" data-quick-amt="500" class="quick-amt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">+500</button>
+              <button type="button" data-quick-amt="1000" class="quick-amt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">+1,000</button>
+            </div>
+          </div>
+
+          <!-- Category Pills -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">分類</label>
+            <div id="categoryGrid" class="grid grid-cols-4 gap-2"></div>
+          </div>
+
+          <!-- Note & Date -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="expenseNote" class="block text-xs font-semibold text-slate-600 mb-1.5">備註</label>
+              <input
+                type="text"
+                id="expenseNote"
+                maxlength="40"
+                placeholder="例如：午餐、高鐵票"
+                class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label for="expenseDate" class="block text-xs font-semibold text-slate-600 mb-1.5">日期</label>
+              <input
+                type="date"
+                id="expenseDate"
+                required
+                class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-sm sm:text-base rounded-xl shadow-sm transition flex items-center justify-center gap-2 min-h-[48px]"
+          >
+            <i data-lucide="minus-circle" class="w-5 h-5"></i>
+            <span>記一筆並從薪水扣除</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Right Column: Chart & Expense List -->
+      <div class="lg:col-span-7 space-y-5">
+
+        <!-- Category Breakdown Chart Card -->
+        <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="pie-chart" class="w-5 h-5 text-slate-600"></i>
+              <span>花費分類比例</span>
+            </h2>
+            <span id="chartSubtitle" class="text-xs text-slate-500">本月累計</span>
+          </div>
+
+          <div id="chartEmptyState" class="hidden py-8 text-center text-sm text-slate-400">
+            本月尚無花費紀錄，新增一筆後將顯示分類比例圖。
+          </div>
+
+          <div id="chartWrapper" class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+            <div class="sm:col-span-5 relative h-48">
+              <canvas id="categoryChart"></canvas>
+            </div>
+            <div id="categoryBreakdownList" class="sm:col-span-7 space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+          </div>
+        </section>
+
+        <!-- Expense List Card -->
+        <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="receipt" class="w-5 h-5 text-slate-600"></i>
+              <span>花費明細</span>
+            </h2>
+
+            <div class="flex items-center gap-2">
+              <input
+                type="text"
+                id="searchInput"
+                placeholder="搜尋備註..."
+                class="text-xs sm:text-sm px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 w-full sm:w-36 min-h-[38px]"
+              />
+              <select
+                id="filterCategory"
+                aria-label="篩選分類"
+                class="text-xs sm:text-sm px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[38px]"
+              >
+                <option value="all">全部分類</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="expenseList" class="divide-y divide-slate-100"></div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Salary Edit Modal -->
+  <div id="salaryModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">設定本月薪水</h3>
+        <button id="closeSalaryModalBtn" type="button" class="p-2 text-slate-400 hover:text-slate-600 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500">設定 <span id="salaryModalMonthLabel" class="font-semibold text-slate-700"></span> 的可用薪水總額，之後每記一筆都會直接從此金額扣除。</p>
+      <div>
+        <label for="salaryInput" class="block text-xs font-semibold text-slate-600 mb-1.5">薪水總額 (NT$)</label>
+        <input
+          type="number"
+          id="salaryInput"
+          inputmode="decimal"
+          min="0"
+          step="100"
+          placeholder="例如：45000"
+          class="w-full px-4 py-3 text-xl font-bold tabular-nums bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[48px]"
+        />
+      </div>
+      <div class="flex items-center gap-2 pt-2">
+        <button id="cancelSalaryBtn" type="button" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition min-h-[44px]">取消</button>
+        <button id="saveSalaryBtn" type="button" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition min-h-[44px]">儲存薪水</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tools / Export Modal -->
+  <div id="toolsModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">資料管理與匯出</h3>
+        <button id="closeToolsModalBtn" type="button" class="p-2 text-slate-400 hover:text-slate-600 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="space-y-2.5">
+        <button id="exportCsvBtn" type="button" class="w-full flex items-center justify-between px-4 py-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-sm font-semibold text-slate-800 transition min-h-[48px]">
+          <span class="flex items-center gap-2.5">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+            <span>匯出本月明細 (CSV / Excel 相容)</span>
+          </span>
+          <i data-lucide="download" class="w-4 h-4 text-slate-400"></i>
+        </button>
+
+        <button id="exportJsonBtn" type="button" class="w-full flex items-center justify-between px-4 py-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-sm font-semibold text-slate-800 transition min-h-[48px]">
+          <span class="flex items-center gap-2.5">
+            <i data-lucide="hard-drive-download" class="w-4 h-4 text-blue-600"></i>
+            <span>備份全部資料 (JSON)</span>
+          </span>
+          <i data-lucide="download" class="w-4 h-4 text-slate-400"></i>
+        </button>
+
+        <label class="w-full flex items-center justify-between px-4 py-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-sm font-semibold text-slate-800 transition min-h-[48px] cursor-pointer">
+          <span class="flex items-center gap-2.5">
+            <i data-lucide="upload" class="w-4 h-4 text-indigo-600"></i>
+            <span>還原備份資料 (JSON)</span>
+          </span>
+          <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden" />
+          <span class="text-xs text-slate-400">選擇檔案</span>
+        </label>
+
+        <button id="resetAllBtn" type="button" class="w-full flex items-center justify-between px-4 py-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-sm font-semibold text-rose-700 transition min-h-[48px]">
+          <span class="flex items-center gap-2.5">
+            <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
+            <span>清空本月所有花費</span>
+          </span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 max-w-[90vw]">
+    <span id="toastMessage" class="truncate"></span>
+    <button id="toastUndoBtn" type="button" class="hidden text-emerald-400 font-bold underline shrink-0">復原</button>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'salary_expense_tracker_v1';
+
+      const CATEGORIES = [
+        { id: 'food', label: '餐飲', emoji: '🍜', color: '#10b981' },
+        { id: 'transport', label: '交通', emoji: '🚇', color: '#3b82f6' },
+        { id: 'daily', label: '日用', emoji: '🧻', color: '#f59e0b' },
+        { id: 'bills', label: '帳單', emoji: '🧾', color: '#8b5cf6' },
+        { id: 'fun', label: '娛樂', emoji: '🎬', color: '#ec4899' },
+        { id: 'health', label: '醫療', emoji: '💊', color: '#ef4444' },
+        { id: 'shopping', label: '購物', emoji: '🛍️', color: '#06b6d4' },
+        { id: 'other', label: '其他', emoji: '📦', color: '#64748b' }
+      ];
+
+      const today = new Date();
+      const pad2 = (n) => String(n).padStart(2, '0');
+      const currentMonthStr = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}`;
+      const currentDateStr = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
+
+      let state = {
+        activeMonth: currentMonthStr,
+        selectedCategory: 'food',
+        isDemo: true,
+        months: {}
+      };
+
+      let lastDeletedTx = null;
+      let chartInstance = null;
+      let toastTimer = null;
+
+      function createSampleState() {
+        return {
+          activeMonth: currentMonthStr,
+          selectedCategory: 'food',
+          isDemo: true,
+          months: {
+            [currentMonthStr]: {
+              salary: 45000,
+              expenses: [
+                { id: 'tx_1', amount: 12000, category: 'bills', note: '房租與水電', date: `${currentMonthStr}-05` },
+                { id: 'tx_2', amount: 1280, category: 'transport', note: 'TPASS 通勤月票', date: `${currentMonthStr}-06` },
+                { id: 'tx_3', amount: 245, category: 'food', note: '午餐便當與咖啡', date: currentDateStr },
+                { id: 'tx_4', amount: 590, category: 'daily', note: '生活日用品採買', date: currentDateStr }
+              ]
+            }
+          }
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && parsed.months) {
+              state = {
+                activeMonth: parsed.activeMonth || currentMonthStr,
+                selectedCategory: parsed.selectedCategory || 'food',
+                isDemo: Boolean(parsed.isDemo),
+                months: parsed.months
+              };
+              return;
+            }
+          }
+        } catch (e) {
+          // ignore localStorage errors in restricted environments
+        }
+        state = createSampleState();
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // ignore localStorage errors
+        }
+      }
+
+      function getMonthData(monthKey) {
+        if (!state.months[monthKey]) {
+          // Inherit most recent salary if available
+          const keys = Object.keys(state.months).sort().reverse();
+          const fallbackSalary = keys.length > 0 ? (state.months[keys[0]].salary || 0) : 0;
+          state.months[monthKey] = { salary: fallbackSalary, expenses: [] };
+        }
+        return state.months[monthKey];
+      }
+
+      function formatNT(num) {
+        const sign = num < 0 ? '-' : '';
+        return `${sign}NT$ ${Math.abs(Math.round(num)).toLocaleString('zh-TW')}`;
+      }
+
+      function getRemainingDaysInMonth(monthKey) {
+        const [y, m] = monthKey.split('-').map(Number);
+        const daysInMonth = new Date(y, m, 0).getDate();
+        if (monthKey === currentMonthStr) {
+          return Math.max(1, daysInMonth - today.getDate() + 1);
+        }
+        return daysInMonth;
+      }
+
+      function showToast(msg, canUndo = false) {
+        const toast = document.getElementById('toast');
+        const msgEl = document.getElementById('toastMessage');
+        const undoBtn = document.getElementById('toastUndoBtn');
+        msgEl.textContent = msg;
+        undoBtn.classList.toggle('hidden', !canUndo);
+        toast.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.add('hidden');
+          lastDeletedTx = null;
+        }, 4000);
+      }
+
+      function renderCategories() {
+        const grid = document.getElementById('categoryGrid');
+        const filterSelect = document.getElementById('filterCategory');
+        const currentFilter = filterSelect.value || 'all';
+
+        grid.innerHTML = CATEGORIES.map((cat) => {
+          const active = state.selectedCategory === cat.id;
+          return `
+            <button
+              type="button"
+              data-cat-id="${cat.id}"
+              class="cat-pill flex flex-col items-center justify-center py-2 px-1 rounded-xl border text-xs font-medium transition min-h-[54px] ${
+                active
+                  ? 'bg-emerald-50 border-emerald-500 text-emerald-800 ring-1 ring-emerald-500'
+                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+              }"
+            >
+              <span class="text-base leading-none mb-1">${cat.emoji}</span>
+              <span>${cat.label}</span>
+            </button>
+          `;
+        }).join('');
+
+        filterSelect.innerHTML = '<option value="all">全部分類</option>' +
+          CATEGORIES.map((c) => `<option value="${c.id}">${c.emoji} ${c.label}</option>`).join('');
+        filterSelect.value = currentFilter;
+      }
+
+      function renderSummary() {
+        const monthData = getMonthData(state.activeMonth);
+        const salary = Number(monthData.salary) || 0;
+        const expenses = monthData.expenses || [];
+        const spent = expenses.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+        const remaining = salary - spent;
+        const pct = salary > 0 ? Math.min(100, Math.round((spent / salary) * 100)) : (spent > 0 ? 100 : 0);
+
+        document.getElementById('demoBanner').classList.toggle('hidden', !state.isDemo);
+        document.getElementById('salaryTotalDisplay').textContent = formatNT(salary);
+        document.getElementById('spentTotalDisplay').textContent = formatNT(spent);
+        document.getElementById('txCountDisplay').textContent = `${expenses.length} 筆`;
+
+        const remEl = document.getElementById('remainingAmount');
+        remEl.textContent = formatNT(remaining);
+
+        const dot = document.getElementById('balanceStatusDot');
+        const statusText = document.getElementById('balanceStatusText');
+        const bar = document.getElementById('salaryProgressBar');
+
+        if (salary === 0 && spent === 0) {
+          dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+          statusText.textContent = '請先設定本月薪水';
+          remEl.className = 'mt-2.5 text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums text-white';
+          bar.className = 'h-full bg-slate-400 rounded-full transition-all duration-300';
+        } else if (remaining < 0) {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+          statusText.textContent = '已超出本月薪水';
+          remEl.className = 'mt-2.5 text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums text-rose-400';
+          bar.className = 'h-full bg-rose-500 rounded-full transition-all duration-300';
+        } else if (pct >= 75) {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          statusText.textContent = '餘額偏低，注意節省';
+          remEl.className = 'mt-2.5 text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums text-amber-300';
+          bar.className = 'h-full bg-amber-400 rounded-full transition-all duration-300';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          statusText.textContent = '本月薪水剩餘可用';
+          remEl.className = 'mt-2.5 text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums text-white';
+          bar.className = 'h-full bg-emerald-400 rounded-full transition-all duration-300';
+        }
+
+        document.getElementById('usedPercent').textContent = `${salary > 0 ? Math.round((spent / salary) * 100) : 0}%`;
+        bar.style.width = `${pct}%`;
+
+        const remDays = getRemainingDaysInMonth(state.activeMonth);
+        const dailyAvail = remaining > 0 ? Math.floor(remaining / remDays) : 0;
+        document.getElementById('dailyAllowanceText').textContent = `剩 ${remDays} 天・每日可用 ${formatNT(dailyAvail)}`;
+      }
+
+      function renderChartAndBreakdown() {
+        const monthData = getMonthData(state.activeMonth);
+        const expenses = monthData.expenses || [];
+        const emptyEl = document.getElementById('chartEmptyState');
+        const wrapperEl = document.getElementById('chartWrapper');
+        const listEl = document.getElementById('categoryBreakdownList');
+
+        if (expenses.length === 0) {
+          emptyEl.classList.remove('hidden');
+          wrapperEl.classList.add('hidden');
+          if (chartInstance) {
+            chartInstance.destroy();
+            chartInstance = null;
+          }
+          return;
+        }
+
+        emptyEl.classList.add('hidden');
+        wrapperEl.classList.remove('hidden');
+
+        const totals = {};
+        let grandTotal = 0;
+        expenses.forEach((tx) => {
+          const amt = Number(tx.amount) || 0;
+          totals[tx.category] = (totals[tx.category] || 0) + amt;
+          grandTotal += amt;
+        });
+
+        const activeCats = CATEGORIES
+          .map((c) => ({ ...c, total: totals[c.id] || 0 }))
+          .filter((c) => c.total > 0)
+          .sort((a, b) => b.total - a.total);
+
+        listEl.innerHTML = activeCats.map((c) => {
+          const share = grandTotal > 0 ? Math.round((c.total / grandTotal) * 100) : 0;
+          return `
+            <div class="flex items-center justify-between text-xs sm:text-sm py-1">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.color}"></span>
+                <span class="truncate font-medium text-slate-700">${c.emoji} ${c.label}</span>
+              </div>
+              <div class="flex items-center gap-2.5 shrink-0 tabular-nums">
+                <span class="text-slate-400 text-xs">${share}%</span>
+                <span class="font-bold text-slate-900">${formatNT(c.total)}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const ctx = document.getElementById('categoryChart').getContext('2d');
+        if (chartInstance) chartInstance.destroy();
+
+        chartInstance = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: activeCats.map((c) => c.label),
+            datasets: [{
+              data: activeCats.map((c) => c.total),
+              backgroundColor: activeCats.map((c) => c.color),
+              borderWidth: 2,
+              borderColor: '#ffffff'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '66%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (item) => ` ${item.label}: ${formatNT(item.raw)}`
+                }
+              }
+            }
+          }
+        });
+      }
+
+      function renderExpenseList() {
+        const monthData = getMonthData(state.activeMonth);
+        const search = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+        const catFilter = document.getElementById('filterCategory').value || 'all';
+        const listEl = document.getElementById('expenseList');
+
+        const filtered = (monthData.expenses || [])
+          .filter((tx) => {
+            if (catFilter !== 'all' && tx.category !== catFilter) return false;
+            if (search) {
+              const catObj = CATEGORIES.find((c) => c.id === tx.category);
+              const hay = `${tx.note || ''} ${catObj ? catObj.label : ''}`.toLowerCase();
+              if (!hay.includes(search)) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id.localeCompare(a.id));
+
+        if (filtered.length === 0) {
+          listEl.innerHTML = `
+            <div class="py-10 text-center text-sm text-slate-400">
+              沒有符合條件的花費紀錄。
+            </div>
+          `;
+          return;
+        }
+
+        listEl.innerHTML = filtered.map((tx) => {
+          const cat = CATEGORIES.find((c) => c.id === tx.category) || CATEGORIES[CATEGORIES.length - 1];
+          const title = tx.note && tx.note.trim() ? tx.note.trim() : cat.label;
+          return `
+            <div class="py-3 flex items-center justify-between gap-3 group">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-lg shrink-0">
+                  ${cat.emoji}
+                </div>
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(title)}</div>
+                  <div class="text-xs text-slate-400 flex items-center gap-2">
+                    <span>${tx.date || ''}</span>
+                    <span>•</span>
+                    <span>${cat.label}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-sm sm:text-base font-bold text-rose-600 tabular-nums">-${formatNT(tx.amount)}</span>
+                <button
+                  type="button"
+                  data-delete-id="${tx.id}"
+                  aria-label="刪除這筆花費"
+                  class="delete-tx-btn p-2 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition min-h-[36px] min-w-[36px] flex items-center justify-center"
+                >
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function renderAll() {
+        document.getElementById('monthPicker').value = state.activeMonth;
+        renderCategories();
+        renderSummary();
+        renderChartAndBreakdown();
+        renderExpenseList();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // Event Wiring
+      document.getElementById('monthPicker').addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        state.activeMonth = e.target.value;
+        document.getElementById('expenseDate').value =
+          state.activeMonth === currentMonthStr ? currentDateStr : `${state.activeMonth}-01`;
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('categoryGrid').addEventListener('click', (e) => {
+        const btn = e.target.closest('.cat-pill');
+        if (!btn) return;
+        state.selectedCategory = btn.dataset.catId;
+        saveState();
+        renderCategories();
+      });
+
+      document.querySelectorAll('.quick-amt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const input = document.getElementById('expenseAmount');
+          const cur = Number(input.value) || 0;
+          input.value = cur + Number(btn.dataset.quickAmt);
+          input.focus();
+        });
+      });
+
+      document.getElementById('expenseForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const amtInput = document.getElementById('expenseAmount');
+        const noteInput = document.getElementById('expenseNote');
+        const dateInput = document.getElementById('expenseDate');
+
+        const amount = Number(amtInput.value);
+        if (!amount || amount <= 0) {
+          showToast('請輸入大於 0 的花費金額');
+          return;
+        }
+
+        const dateVal = dateInput.value || currentDateStr;
+        const targetMonth = dateVal.slice(0, 7);
+        state.activeMonth = targetMonth;
+        state.isDemo = false;
+
+        const monthData = getMonthData(targetMonth);
+        monthData.expenses.push({
+          id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          amount,
+          category: state.selectedCategory,
+          note: noteInput.value.trim(),
+          date: dateVal
+        });
+
+        const spent = monthData.expenses.reduce((s, t) => s + Number(t.amount), 0);
+        const rem = (Number(monthData.salary) || 0) - spent;
+
+        amtInput.value = '';
+        noteInput.value = '';
+        saveState();
+        renderAll();
+        showToast(`已扣除 ${formatNT(amount)}，剩餘 ${formatNT(rem)}`);
+      });
+
+      document.getElementById('expenseList').addEventListener('click', (e) => {
+        const btn = e.target.closest('.delete-tx-btn');
+        if (!btn) return;
+        const id = btn.dataset.deleteId;
+        const monthData = getMonthData(state.activeMonth);
+        const idx = monthData.expenses.findIndex((t) => t.id === id);
+        if (idx === -1) return;
+
+        const [removed] = monthData.expenses.splice(idx, 1);
+        lastDeletedTx = { monthKey: state.activeMonth, tx: removed };
+        state.isDemo = false;
+        saveState();
+        renderAll();
+        showToast(`已刪除 ${formatNT(removed.amount)}`, true);
+      });
+
+      document.getElementById('toastUndoBtn').addEventListener('click', () => {
+        if (!lastDeletedTx) return;
+        const md = getMonthData(lastDeletedTx.monthKey);
+        md.expenses.push(lastDeletedTx.tx);
+        state.activeMonth = lastDeletedTx.monthKey;
+        lastDeletedTx = null;
+        saveState();
+        renderAll();
+        document.getElementById('toast').classList.add('hidden');
+      });
+
+      document.getElementById('searchInput').addEventListener('input', renderExpenseList);
+      document.getElementById('filterCategory').addEventListener('change', renderExpenseList);
+
+      // Salary Modal
+      const salaryModal = document.getElementById('salaryModal');
+      function openSalaryModal() {
+        const md = getMonthData(state.activeMonth);
+        document.getElementById('salaryModalMonthLabel').textContent = state.activeMonth;
+        document.getElementById('salaryInput').value = md.salary || '';
+        salaryModal.classList.remove('hidden');
+        setTimeout(() => document.getElementById('salaryInput').focus(), 50);
+      }
+      function closeSalaryModal() {
+        salaryModal.classList.add('hidden');
+      }
+      document.getElementById('editSalaryBtn').addEventListener('click', openSalaryModal);
+      document.getElementById('closeSalaryModalBtn').addEventListener('click', closeSalaryModal);
+      document.getElementById('cancelSalaryBtn').addEventListener('click', closeSalaryModal);
+      document.getElementById('saveSalaryBtn').addEventListener('click', () => {
+        const val = Math.max(0, Number(document.getElementById('salaryInput').value) || 0);
+        const md = getMonthData(state.activeMonth);
+        md.salary = val;
+        state.isDemo = false;
+        saveState();
+        closeSalaryModal();
+        renderAll();
+        showToast(`已設定 ${state.activeMonth} 薪水為 ${formatNT(val)}`);
+      });
+
+      // Tools Modal
+      const toolsModal = document.getElementById('toolsModal');
+      document.getElementById('openToolsBtn').addEventListener('click', () => toolsModal.classList.remove('hidden'));
+      document.getElementById('closeToolsModalBtn').addEventListener('click', () => toolsModal.classList.add('hidden'));
+
+      document.getElementById('clearDemoBtn').addEventListener('click', () => {
+        state.months = { [state.activeMonth]: { salary: 0, expenses: [] } };
+        state.isDemo = false;
+        saveState();
+        renderAll();
+        openSalaryModal();
+      });
+
+      document.getElementById('resetAllBtn').addEventListener('click', () => {
+        const md = getMonthData(state.activeMonth);
+        md.expenses = [];
+        state.isDemo = false;
+        saveState();
+        toolsModal.classList.add('hidden');
+        renderAll();
+        showToast(`已清空 ${state.activeMonth} 的花費紀錄`);
+      });
+
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const md = getMonthData(state.activeMonth);
+        const rows = [['日期', '分類', '備註', '金額']];
+        (md.expenses || []).forEach((tx) => {
+          const cat = CATEGORIES.find((c) => c.id === tx.category);
+          rows.push([
+            tx.date || '',
+            cat ? cat.label : tx.category,
+            (tx.note || '').replace(/"/g, '""'),
+            tx.amount
+          ]);
+        });
+        const csvContent = '\uFEFF' + rows.map((r) => r.map((v) => `"${v}"`).join(',')).join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `薪水記帳_${state.activeMonth}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toolsModal.classList.add('hidden');
+        showToast('已匯出 CSV 檔案');
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `薪水記帳備份_${currentDateStr}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toolsModal.classList.add('hidden');
+        showToast('已下載 JSON 備份');
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (parsed && parsed.months) {
+              state = {
+                activeMonth: parsed.activeMonth || currentMonthStr,
+                selectedCategory: parsed.selectedCategory || 'food',
+                isDemo: false,
+                months: parsed.months
+              };
+              saveState();
+              toolsModal.classList.add('hidden');
+              renderAll();
+              showToast('已成功還原備份資料');
+            } else {
+              showToast('備份格式不正確');
+            }
+          } catch (err) {
+            showToast('讀取備份檔失敗');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Init
+      loadState();
+      document.getElementById('expenseDate').value = currentDateStr;
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
